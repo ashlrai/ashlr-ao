@@ -803,6 +803,9 @@ class TestCalculateEfficiencyScore:
 
 
 class TestCostBurnRateExtended:
+    # A test's simulated uptime must not depend on how long the runner has booted.
+    _NOW = 1000.0
+
     def _make_agent(self, **overrides):
         from ashlr_server import Agent
         agent = Agent(
@@ -810,8 +813,7 @@ class TestCostBurnRateExtended:
             status="working", backend="claude-code",
             task="test", working_dir="/tmp"
         )
-        # Use max() to prevent negative spawn times on recently booted systems
-        agent._spawn_time = max(time.monotonic() - 300, 1.0)  # 5 minutes ago
+        agent._spawn_time = self._NOW - 300  # 5 minutes ago
         agent.estimated_cost_usd = 0.50
         agent.tokens_input = 50000
         agent.tokens_output = 10000
@@ -819,9 +821,15 @@ class TestCostBurnRateExtended:
             setattr(agent, k, v)
         return agent
 
+    def _burn_rate(self, agent):
+        # Patch only the model module's clock for this call, not the process-wide clock.
+        with patch("ashlr_ao.models.time") as clock:
+            clock.monotonic.return_value = self._NOW
+            return agent._cost_burn_rate()
+
     def test_returns_rates(self):
         agent = self._make_agent()
-        result = agent._cost_burn_rate()
+        result = self._burn_rate(agent)
         assert result is not None
         assert "cost_per_min" in result
         assert "tokens_per_min" in result
@@ -830,39 +838,40 @@ class TestCostBurnRateExtended:
 
     def test_math_correct(self):
         agent = self._make_agent()
-        agent._spawn_time = max(time.monotonic() - 600, 1.0)  # 10 minutes ago
+        agent._spawn_time = self._NOW - 600  # 10 minutes ago
         agent.estimated_cost_usd = 1.0
         agent.tokens_input = 100000
         agent.tokens_output = 20000
-        result = agent._cost_burn_rate()
+        result = self._burn_rate(agent)
         assert result is not None
-        assert result["cost_per_min"] > 0
-        assert result["tokens_per_min"] > 0
+        assert result["cost_per_min"] == 0.1
+        assert result["tokens_per_min"] == 12000
+        assert result["uptime_min"] == 10.0
 
     def test_returns_none_with_zero_cost(self):
         agent = self._make_agent()
         agent.estimated_cost_usd = 0
-        result = agent._cost_burn_rate()
+        result = self._burn_rate(agent)
         assert result is None
 
     def test_returns_none_with_zero_spawn_time(self):
         agent = self._make_agent()
         agent._spawn_time = 0
-        result = agent._cost_burn_rate()
+        result = self._burn_rate(agent)
         assert result is None
 
     def test_returns_none_when_too_short_uptime(self):
         agent = self._make_agent()
-        agent._spawn_time = time.monotonic() - 10  # Only 10 seconds
-        result = agent._cost_burn_rate()
+        agent._spawn_time = self._NOW - 10  # Only 10 seconds
+        result = self._burn_rate(agent)
         assert result is None
 
     def test_minutes_remaining_calculated(self):
         agent = self._make_agent()
-        agent._spawn_time = max(time.monotonic() - 600, 1.0)  # 10 minutes ago
+        agent._spawn_time = self._NOW - 600  # 10 minutes ago
         agent.tokens_input = 50000
         agent.tokens_output = 10000
-        result = agent._cost_burn_rate()
+        result = self._burn_rate(agent)
         assert result is not None
         # Has remaining minutes estimate
         assert result["minutes_remaining"] is not None
