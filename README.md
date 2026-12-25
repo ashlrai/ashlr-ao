@@ -1,5 +1,7 @@
 # Ashlr AO
 
+> **Project direction:** Ashlr's work now continues in [Spool](https://github.com/ashlrai/spool). This repository remains public and usable; the instructions below describe this project.
+
 [![CI](https://github.com/ashlrai/ashlr-ao/actions/workflows/ci.yml/badge.svg)](https://github.com/ashlrai/ashlr-ao/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/ashlr-ao)](https://pypi.org/project/ashlr-ao/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://python.org)
